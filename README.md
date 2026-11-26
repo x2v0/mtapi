@@ -1,4 +1,4 @@
-[demo](https://github.com/x2v0/mtapi/demo)
+[mtapi demo](https://x2v0.github.io/mtapi/demo)
 
 # MTAPI — Mobile Terminal API
 
