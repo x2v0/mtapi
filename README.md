@@ -1,3 +1,5 @@
+[demo](https://github.com/x2v0/mtapi/demo)
+
 # MTAPI — Mobile Terminal API
 
 Превращает Android-телефон в локальный HTTP-сервер с 30+ REST endpoints для автоматизации, диагностики и интеграций.
