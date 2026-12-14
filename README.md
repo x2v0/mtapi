@@ -24,11 +24,46 @@
 
 ## Screenshots
 
-| | |
-|---|---|
-| ![DOM](docs/screenshots/mtapi-dom.jpg) | ![Logcat](docs/screenshots/mtapi-logcat.jpg) |
-| ![Logcat live](docs/screenshots/mtapi-logcat-live.jpg) | ![Console](docs/screenshots/mtapi-console.jpg) |
-| ![Demo](docs/screenshots/mtapi-demo.jpg) | |
+### 1. Debug overlay — DOM tree
+
+![DOM](docs/screenshots/mtapi-dom.jpg)
+
+WebView DOM tree: elements, classes, IDs (`button#mtapi-debug-back`, `button#mtapi-debug-menu`, `div.mtapi-debug-tabs`, `details.mtapi-debug-section`).
+Inspect any element without PC — click a node in the tree, see its attributes and children.
+
+### 2. Logcat — filters + search
+
+![Logcat](docs/screenshots/mtapi-logcat.jpg)
+
+System logcat with level filters (V/D/I/W/E), search box, PID/TID/Tag/Message columns.
+Mock demo rows (`Mtapi` tag) show how live logcat looks; real device shows MIUI/HyperOS system logs.
+
+### 3. Logcat — live
+
+![Logcat live](docs/screenshots/mtapi-logcat-live.jpg)
+
+Live logcat: new lines appear in real time. MIUI/HyperOS: `MIUIInput`, `VR[MainActivity]`, `HandwritingStubImpl`, `InsetsSource` — system logs that normally require `adb logcat` on PC.
+
+### 4. Console — JS eval + fetch
+
+![Console](docs/screenshots/mtapi-console.jpg)
+
+JS console: `await fetch('/battery').then(r => r.json())` → runs in WebView, result printed.
+`await` works. No DevTools, no PC. 5 tabs: Console, Logs, Errors, Logcat, System.
+
+### 5. Demo — GitHub Pages (mock data)
+
+![Demo](docs/screenshots/mtapi-demo.jpg)
+
+GitHub Pages demo (mock Android data, no real API): 30+ endpoints grouped (BASIC, CONTACTS/SMS, SYSTEM, NETWORK, DISPLAY/AUDIO, SENSORS, HARDWARE, APPS, DETAILED, FILES/AUDIO PLAY, WATCH/LOGCAT).
+Filter endpoints: `battery`, `sensors`, `net`.
+
+### 6. System — device info (real)
+
+![System](docs/screenshots/mtapi-system.jpg)
+
+`GET /system` on a real device (Redmi/Xiaomi, model 24116RACCG, device obsidian, product obsidian_ru, board obsidian, hardware mt6789):
+8 cores, `arm64-v8a`, RAM 12218580992 bytes (~1.2 GB total, 5437796352 available), uptime 193431623 ms (~2.2 days), build (21 fields) with filter.
 
 ---
 
