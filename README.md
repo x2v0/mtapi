@@ -126,7 +126,7 @@ git commit -m "feat: ..."
 
 ```
 GET /ping                          → pong
-GET /battery                       → percentage, charging
+GET /battery                       → percentage (not level), charging
 GET /wifi                          → ssid, rssi, link_speed
 GET /device                        → manufacturer, model, sdk
 GET /location                      → lat, lon (permission)
@@ -144,7 +144,7 @@ GET /share?title=Hi&text=There     → share intent
 ### Contacts / SMS (READ_CONTACTS, READ_CALL_LOG, READ_SMS)
 
 ```
-GET /contacts?limit=0              → contact list
+GET /contacts?limit=0              → contact list (limit=0 -> default 20)
 GET /calllog?limit=0               → call history
 GET /sms?limit=0                   → SMS
 ```
@@ -199,7 +199,7 @@ GET /sensors/stream/stop?name=accelerometer   → stop
 ```
 GET /features                      → PackageManager features
 GET /camera/list                   → cameras + parameters
-GET /camera/snapshot               → JPEG (base64)
+GET /camera/snapshot               → JPEG file (path + size, not base64)
 GET /microphone/record?seconds=3   → audio
 ```
 

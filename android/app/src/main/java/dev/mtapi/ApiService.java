@@ -43,7 +43,11 @@ public class ApiService extends Service {
             Log.e(TAG, "onStartCommand: startForeground failed", t);
         }
 
-        if (api != null) return START_STICKY;
+        if (api != null && GoServerLauncher.isAlive(this)) return START_STICKY;
+        if (api != null && !GoServerLauncher.isAlive(this)) {
+            DiagLog.write(this, "svc: Go dead, restarting");
+            api = null;
+        }
 
         token = Token.getOrCreate(this);
         api = new AndroidApiImpl(this);

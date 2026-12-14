@@ -852,7 +852,7 @@ func startHTTP(api AndroidAPI, token string) error {
 		"calendar", "alarm/next", "files/save",
 		"audio/play", "audio/play/stop", "tts/voices", "tts/stop",
 		"clipboard/watch", "clipboard/watch/stop",
-		"location/watch", "location/watch/stop"}
+		"location/watch", "location/watch/stop", "app/install"}
 	for _, m := range methods {
 		m := m
 		mux.HandleFunc("/"+m, s.handleMethod(m, func(w http.ResponseWriter, p map[string]any) {

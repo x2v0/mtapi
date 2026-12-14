@@ -835,6 +835,7 @@
     if (!el) return;
     if (!global._domInspectActive) return;  // guard: no highlight if inspect OFF
     global._lastInspected = el;
+    if (global._showActionBar) global._showActionBar(el);
     var aiBtn = global.document.getElementById('mtapi-debug-ai-snap-btn');
     if (aiBtn) { try { aiBtn.disabled = false; } catch(e){} }
     try {
@@ -961,7 +962,7 @@
 
     var w = global.document.createElement('div');
     w.id = 'mtapi-debug-dom-floating';
-    w.style.cssText = 'position:fixed;top:60px;left:' + wl + 'px;width:' + ww + 'px;height:' + wh + 'px;min-width:280px;min-height:160px;max-height:none;background:var(--bg2,#0d0d0d);border:2px solid var(--accent,#4fc3f7);border-radius:6px;z-index:10000000;display:flex;flex-direction:column;box-shadow:0 8px 32px rgba(0,0,0,0.7);overflow:hidden';
+    w.style.cssText = 'position:fixed;top:60px;left:' + wl + 'px;width:' + Math.min(ww, global.innerWidth * 0.95) + 'px;height:' + Math.min(wh, global.innerHeight * 0.7) + 'px;min-width:280px;min-height:160px;max-height:none;background:var(--bg2,#0d0d0d);border:2px solid var(--accent,#4fc3f7);border-radius:6px;z-index:10000000;display:flex;flex-direction:column;box-shadow:0 8px 32px rgba(0,0,0,0.7);overflow:hidden';
 
     var header = global.document.createElement('div');
     header.id = 'mtapi-debug-dom-floating-header';
@@ -971,7 +972,7 @@
       + '<button class="icon-btn-sm accent" onclick="event.stopPropagation();window._domRefresh&&window._domRefresh()" title="Refresh">\u21bb</button>'
       + '<button class="icon-btn-sm" id="mtapi-debug-inspect-btn" onclick="event.stopPropagation();window._domInspect&&window._domInspect()" title="Select element (toggle)">\u25A3</button>'
             + '<button class="icon-btn-sm" onclick="event.stopPropagation();window._captureElement&&window._captureElement()" title="Copy HTML of selected element">\uD83D\uDCCB</button>'
-      + '<button class="icon-btn-sm accent" id="mtapi-debug-ai-snap-btn" onclick="event.stopPropagation();window._aiSnap&&window._aiSnap()" title="AI Snap">\u2728</button>'
+      
       
       
       + '<button class="icon-btn-sm danger" onclick="event.stopPropagation();window._domCloseFloating&&window._domCloseFloating()" title="Close">\u2715</button>'
@@ -1279,41 +1280,52 @@
   };
 
   
+  
   global._aiSnapCurrent = function() {
     var el = global._lastInspected;
     
-    if (!el) {
-      var iframe = global.document.getElementById('mtapi-browser-iframe');
-      if (iframe && iframe.src && iframe.src.indexOf('http') === 0) {
-        var isCrossOrigin = false;
-        try {
-          if (iframe.contentDocument && iframe.contentDocument.body) {
-            el = iframe.contentDocument.body;
-          }
-        } catch(e) {
-          isCrossOrigin = true;
-        }
-
-        if (isCrossOrigin || !el) {
-          if (global._mtapiToast) global._mtapiToast('Fetching iframe HTML...');
-          fetch(iframe.src).then(function(r){ return r.text(); }).then(function(text){
-            var parser = new global.DOMParser();
-            var doc = parser.parseFromString(text, 'text/html');
-            var md = _buildAISnapshot(doc.body, '');
-            _copyAiSnap(md, '<body> (fetched)');
-          }).catch(function(err){
-            if (global._mtapiToast) global._mtapiToast('Fetch error: ' + err.message);
-            var md = _buildAISnapshot(global.document.body, '');
-            _copyAiSnap(md, _getElementLabel(global.document.body));
-          });
-          return;
-        }
-      }
-      if (!el) el = global.document.body;
+    // Если выбран конкретный элемент (через DOM-инспектор или Action Bar)
+    if (el) {
+      var md = _buildAISnapshot(el, '');
+      _copyAiSnap(md, _getElementLabel(el));
+      // После снимка можно сбросить выделение, если хотим
+      return;
     }
-    var md = _buildAISnapshot(el, '');
-    _copyAiSnap(md, _getElementLabel(el));
+
+    // Если элемент не выбран, проверяем iframe (Браузер)
+    var iframe = global.document.getElementById('mtapi-browser-iframe');
+    if (iframe && iframe.src && iframe.src.indexOf('http') === 0) {
+      var isCrossOrigin = false;
+      try {
+        if (iframe.contentDocument && iframe.contentDocument.body) {
+          el = iframe.contentDocument.body;
+        }
+      } catch(e) {
+        isCrossOrigin = true;
+      }
+
+      if (isCrossOrigin || !el) {
+        if (global._mtapiToast) global._mtapiToast('Fetching iframe HTML...');
+        fetch(iframe.src).then(function(r){ return r.text(); }).then(function(text){
+          var parser = new global.DOMParser();
+          var doc = parser.parseFromString(text, 'text/html');
+          var md = _buildAISnapshot(doc.body, '');
+          _copyAiSnap(md, 'body (fetched)');
+        }).catch(function(err){
+          if (global._mtapiToast) global._mtapiToast('Fetch error: ' + err.message);
+          var md = _buildAISnapshot(global.document.body, '');
+          _copyAiSnap(md, _getElementLabel(global.document.body));
+        });
+        return;
+      }
+    }
+
+    // Если ничего не выбрано и iframe нет — снимаем всю страницу
+    var pageEl = global.document.body;
+    var md = _buildAISnapshot(pageEl, '');
+    _copyAiSnap(md, _getElementLabel(pageEl));
   };
+
 
 global._aiSnap = function() {
     var el = global._lastInspected || global.document.body;
@@ -2772,6 +2784,76 @@ global._browserOpen = function(url) {
       fab.parentNode.insertBefore(snapFab, fab);
     }
   } catch(e) { console.error('[snap fab]', e); }
+
+try { if (global.document && !global.document.getElementById('mtapi-width-fix')) { var st = global.document.createElement('style'); st.id = 'mtapi-width-fix'; st.textContent = '.mtapi-debug-overlay { width: 100vw !important; max-width: 100vw !important; overflow-x: hidden !important; box-sizing: border-box !important; } .mtapi-debug-topbar, .mtapi-debug-content { width: 100% !important; max-width: 100vw !important; overflow-x: hidden !important; box-sizing: border-box !important; } .mtapi-debug-tabs { overflow-x: auto !important; } #mtapi-debug-jslog, #mtapi-debug-network, .mtapi-debug-pre { max-width: 100% !important; overflow-x: auto !important; } .mtapi-debug-menu { flex-shrink: 0 !important; margin-right: 4px !important; }'; global.document.head.appendChild(st); } } catch(e) {}
+
+try { var st = global.document.createElement('style'); st.textContent = `
+#mtapi-debug-jslog, #mtapi-debug-logcat, #mtapi-debug-network, #mtapi-debug-errors, #mtapi-debug-eval-out, .mtapi-debug-pre {
+    max-width: 100% !important;
+    width: 100% !important;
+    overflow-x: auto !important;
+    white-space: pre-wrap !important;
+    word-break: break-all !important;
+    box-sizing: border-box !important;
+}
+.mtapi-debug-overlay, .mtapi-debug-topbar, .mtapi-debug-content {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+    box-sizing: border-box !important;
+}
+`; global.document.head.appendChild(st); } catch(e) {}
+try { var st = global.document.createElement('style'); st.textContent = `
+.mtapi-action-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: #1e1e1e; border-top: 1px solid #444;
+    display: none; justify-content: space-around; align-items: center;
+    padding: 10px; z-index: 10000005; box-shadow: 0 -2px 10px rgba(0,0,0,0.5);
+    font-family: monospace;
+}
+.mtapi-action-bar button {
+    background: #333; color: #fff; border: 1px solid #555;
+    border-radius: 5px; padding: 8px 12px; font-size: 14px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.mtapi-action-bar button:active { background: #0288d1; }
+.mtapi-action-bar button span { font-size: 10px; color: #aaa; }
+`; global.document.head.appendChild(st); } catch(e) {}
+
+
+  global._showActionBar = function(el) {
+    if (!el) return;
+    var bar = global.document.getElementById('mtapi-action-bar');
+    if (!bar) {
+        bar = global.document.createElement('div');
+        bar.id = 'mtapi-action-bar';
+        bar.className = 'mtapi-action-bar';
+        
+        bar.innerHTML = `
+            <button onclick="window._aiSnapCurrent && window._aiSnapCurrent(); window._hideActionBar();">
+                ✨ <span>AI Snap</span>
+            </button>
+            <button onclick="window._captureElement && window._captureElement(); window._hideActionBar();">
+                📋 <span>Copy HTML</span>
+            </button>
+            <button onclick="window._domShowFloating && window._domShowFloating(); window._hideActionBar();">
+                🌳 <span>DOM</span>
+            </button>
+            <button onclick="window._hideActionBar()" style="color:#f88; border-color:#733;">
+                ✕ <span>Выход</span>
+            </button>
+        `;
+        global.document.body.appendChild(bar);
+    }
+    bar.style.display = 'flex';
+  };
+
+  global._hideActionBar = function() {
+    var bar = global.document.getElementById('mtapi-action-bar');
+    if (bar) bar.style.display = 'none';
+    // Снимаем выделение с элемента, если нужно
+    if (global._domInspectActive) global._domInspectActive = false;
+  };
 
 global.MtapiDebug = {
     attach: function(o){

@@ -5,6 +5,7 @@ import (
 	"embed"
 	"path"
 	"strings"
+	"sync"
 
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
@@ -21,13 +22,14 @@ var helpMD = goldmark.New(
 	goldmark.WithRendererOptions(html.WithUnsafe()),
 )
 
-var helpDocCache = map[string][2]string{}
+var helpDocCache sync.Map // slug -> [2]string{title, html}
 
 // renderHelpDoc loads help_docs/<slug>.md, extracts frontmatter title,
 // converts markdown -> HTML (goldmark GFM).
 func renderHelpDoc(slug string) (string, string) {
-	if v, ok := helpDocCache[slug]; ok {
-		return v[0], v[1]
+	if v, ok := helpDocCache.Load(slug); ok {
+		arr := v.([2]string)
+		return arr[0], arr[1]
 	}
 	raw, err := helpDocsFS.ReadFile(path.Join("help_docs", slug+".md"))
 	if err != nil {
@@ -42,7 +44,7 @@ func renderHelpDoc(slug string) (string, string) {
 		return title, `<p class="hint" style="color:#c00">md error: ` + err.Error() + `</p>`
 	}
 	html := buf.String()
-	helpDocCache[slug] = [2]string{title, html}
+	helpDocCache.Store(slug, [2]string{title, html})
 	return title, html
 }
 

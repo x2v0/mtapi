@@ -835,6 +835,7 @@
     if (!el) return;
     if (!global._domInspectActive) return;  // guard: no highlight if inspect OFF
     global._lastInspected = el;
+    if (global._showActionBar) global._showActionBar(el);
     var aiBtn = global.document.getElementById('mtapi-debug-ai-snap-btn');
     if (aiBtn) { try { aiBtn.disabled = false; } catch(e){} }
     try {
@@ -971,7 +972,7 @@
       + '<button class="icon-btn-sm accent" onclick="event.stopPropagation();window._domRefresh&&window._domRefresh()" title="Refresh">\u21bb</button>'
       + '<button class="icon-btn-sm" id="mtapi-debug-inspect-btn" onclick="event.stopPropagation();window._domInspect&&window._domInspect()" title="Select element (toggle)">\u25A3</button>'
             + '<button class="icon-btn-sm" onclick="event.stopPropagation();window._captureElement&&window._captureElement()" title="Copy HTML of selected element">\uD83D\uDCCB</button>'
-      + '<button class="icon-btn-sm accent" id="mtapi-debug-ai-snap-btn" onclick="event.stopPropagation();window._aiSnap&&window._aiSnap()" title="AI Snap">\u2728</button>'
+      
       
       
       + '<button class="icon-btn-sm danger" onclick="event.stopPropagation();window._domCloseFloating&&window._domCloseFloating()" title="Close">\u2715</button>'
@@ -1234,13 +1235,26 @@
     }
     return md;
   }
+  function _getElementLabel(el) {
+    if (!el) return 'page';
+    var name = el.tagName ? el.tagName.toLowerCase() : 'element';
+    if (el.id) name += '#' + el.id;
+    var txt = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    if (txt) {
+      if (txt.length > 25) txt = txt.slice(0, 25) + '...';
+      name += ' "' + txt + '"';
+    }
+    return name;
+  }
   function _copyAiSnap(md, elName) {
-    var nameStr = elName ? elName.toLowerCase() : 'page';
+    var nameStr = elName || 'page';
     if (global.navigator.clipboard && global.navigator.clipboard.writeText) {
       global.navigator.clipboard.writeText(md).then(function(){ 
-        try { console.log('[aiSnap] copied (<' + nameStr + '>, ' + md.length + ' chars)'); } catch(e){}
-        if (global._mtapiToast) global._mtapiToast('Copied <' + nameStr + '> (' + md.length + ' chars)');
-      }).catch(function(){ if (typeof _copyFallback === 'function') _copyFallback(md); });
+        try { console.log('[aiSnap] copied (' + nameStr + ', ' + md.length + ' chars)'); } catch(e){}
+        if (global._mtapiToast) global._mtapiToast('Copied ' + nameStr + ' (' + md.length + ' chars)');
+      }).catch(function(){ 
+        if (typeof _copyFallback === 'function') _copyFallback(md); 
+      });
     } else if (typeof _copyFallback === 'function') {
       _copyFallback(md);
     }
@@ -1266,29 +1280,57 @@
   };
 
   
+  
   global._aiSnapCurrent = function() {
     var el = global._lastInspected;
     
-    // Если элемент не выбран, ищем iframe (браузер) или берем body
-    if (!el) {
-      var iframe = global.document.getElementById('mtapi-browser-iframe');
-      if (iframe && iframe.contentDocument && iframe.contentDocument.body) {
-         el = iframe.contentDocument.body;
-         if (global._mtapiToast) global._mtapiToast('Snapping iframe content...');
-      } else {
-         el = global.document.body;
+    // Если выбран конкретный элемент (через DOM-инспектор или Action Bar)
+    if (el) {
+      var md = _buildAISnapshot(el, '');
+      _copyAiSnap(md, _getElementLabel(el));
+      // После снимка можно сбросить выделение, если хотим
+      return;
+    }
+
+    // Если элемент не выбран, проверяем iframe (Браузер)
+    var iframe = global.document.getElementById('mtapi-browser-iframe');
+    if (iframe && iframe.src && iframe.src.indexOf('http') === 0) {
+      var isCrossOrigin = false;
+      try {
+        if (iframe.contentDocument && iframe.contentDocument.body) {
+          el = iframe.contentDocument.body;
+        }
+      } catch(e) {
+        isCrossOrigin = true;
+      }
+
+      if (isCrossOrigin || !el) {
+        if (global._mtapiToast) global._mtapiToast('Fetching iframe HTML...');
+        fetch(iframe.src).then(function(r){ return r.text(); }).then(function(text){
+          var parser = new global.DOMParser();
+          var doc = parser.parseFromString(text, 'text/html');
+          var md = _buildAISnapshot(doc.body, '');
+          _copyAiSnap(md, 'body (fetched)');
+        }).catch(function(err){
+          if (global._mtapiToast) global._mtapiToast('Fetch error: ' + err.message);
+          var md = _buildAISnapshot(global.document.body, '');
+          _copyAiSnap(md, _getElementLabel(global.document.body));
+        });
+        return;
       }
     }
-    var md = _buildAISnapshot(el, '');
-    _copyAiSnap(md, (el && el.tagName) ? el.tagName : 'page');
+
+    // Если ничего не выбрано и iframe нет — снимаем всю страницу
+    var pageEl = global.document.body;
+    var md = _buildAISnapshot(pageEl, '');
+    _copyAiSnap(md, _getElementLabel(pageEl));
   };
+
 
 global._aiSnap = function() {
     var el = global._lastInspected || global.document.body;
-    try { console.log('[aiSnap] building for', el.tagName); } catch(e){}
     var md = _buildAISnapshot(el, '');
-    _copyAiSnap(md, (el && el.tagName) ? el.tagName : 'page');
-    if (global._mtapiToast) global._mtapiToast('Copied AI prompt (' + md.length + ' chars) → paste into DeepSeek/ChatGPT');
+    _copyAiSnap(md, _getElementLabel(el));
   };
   global._aiSnapWithRequest = function(prompt) {
     var el = global._lastInspected;
@@ -2292,16 +2334,17 @@ global._browserOpen = function(url) {
     '.tbl-toolbar{display:flex;gap:4px;align-items:center;margin:4px 0}',
     '.mtapi-debug-fab{position:fixed;top:8px;right:8px;z-index:999999;width:16px;height:16px;border-radius:50%;border:1px solid var(--bg4);background:var(--bg3);color:var(--accent);font-size:10px;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,0.4);padding:0;line-height:1;font-family:monospace}',
     '.mtapi-debug-fab:hover{background:#3a3a3a}',
-    '.mtapi-debug-overlay{position:fixed;top:0;left:0;right:0;bottom:0;z-index:9999998;background:var(--bg);color:var(--fg);font-family:monospace;font-size:12px;display:flex;flex-direction:column}',
+    '.mtapi-debug-overlay{position:fixed;top:0;left:0;right:0;bottom:0;width:100vw !important;max-width:100vw !important;overflow-x:hidden !important;box-sizing:border-box !important;width:100vw;max-width:100vw;overflow-x:hidden;box-sizing:border-box;z-index:9999998;background:var(--bg);color:var(--fg);font-family:monospace;font-size:12px;display:flex;flex-direction:column}',
     '.mtapi-debug-overlay[hidden]{display:none}',
-    '.mtapi-debug-topbar{display:flex;align-items:center;padding:4px 8px;background:var(--bg3);border-bottom:1px solid var(--bg4);gap:8px;flex-shrink:0}',
+    '.mtapi-debug-topbar{width:100% !important;max-width:100vw !important;overflow:hidden !important;box-sizing:border-box !important;display:flex;align-items:center;padding:4px 8px;background:var(--bg3);border-bottom:1px solid var(--bg4);gap:8px;flex-shrink:0;width:100%;max-width:100vw;box-sizing:border-box;overflow:hidden}',
     '.mtapi-debug-topbar button{background:transparent;color:var(--fg);border:1px solid var(--bg4);border-radius:3px;padding:2px 8px;font-family:monospace;font-size:12px;cursor:pointer}',
     '.mtapi-debug-topbar button:hover{background:var(--bg4)}',
-    '.mtapi-debug-topbar-row1{padding:6px 8px;border-bottom:1px solid var(--bg4)}',
+    '.mtapi-debug-topbar-row1{display:flex !important;justify-content:space-between !important;align-items:center !important;width:100% !important;max-width:100vw !important;box-sizing:border-box !important;padding:6px 8px;border-bottom:1px solid var(--bg4);box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;min-width:0;}',
+    '.mtapi-debug-menu{flex-shrink:0 !important;margin-right:6px !important;}',
     '.mtapi-debug-topbar-row2{padding:4px 8px;border-bottom:1px solid var(--bg4);overflow-x:auto;flex-shrink:0}',
     '.mtapi-debug-tabs{display:flex;gap:2px;flex:1;overflow-x:auto;min-width:0}',
     '.mtapi-debug-tabs button.active{background:var(--bg4);border-color:#666}',
-    '.mtapi-debug-content{flex:1;overflow:auto;padding:8px;position:relative;display:flex;flex-direction:column;min-height:0}',
+    '.mtapi-debug-content{width:100% !important;max-width:100vw !important;overflow-x:hidden !important;box-sizing:border-box !important;flex:1;overflow:auto;padding:8px;position:relative;display:flex;flex-direction:column;min-height:0}',
     '.mtapi-debug-content > [data-tab-content]{display:none}',
     '.mtapi-debug-content > [data-tab-content].active{display:flex;flex-direction:column;flex:1 1 0 !important;min-height:0;height:100% !important;gap:8px}',
     '.mtapi-debug-sidepanel{position:absolute;top:0;right:0;bottom:0;width:200px;background:var(--bg3);border-left:1px solid var(--bg4);padding:8px;transform:translateX(100%);transition:transform 0.2s;box-shadow:-2px 0 6px rgba(0,0,0,0.4)}',
@@ -2557,6 +2600,9 @@ global._browserOpen = function(url) {
     menuBtn.textContent = '\uD83D\uDC1E';
     menuBtn.title = 'Tabs menu';
     menuBtn.setAttribute('onclick', 'window._sidePanelToggle()');
+    menuBtn.style.flexShrink = '0';
+    menuBtn.style.margin = '0';
+    menuBtn.style.marginRight = '0px';
     row1.appendChild(menuBtn);
 
     ov.appendChild(row1);
@@ -2738,6 +2784,76 @@ global._browserOpen = function(url) {
       fab.parentNode.insertBefore(snapFab, fab);
     }
   } catch(e) { console.error('[snap fab]', e); }
+
+try { if (global.document && !global.document.getElementById('mtapi-width-fix')) { var st = global.document.createElement('style'); st.id = 'mtapi-width-fix'; st.textContent = '.mtapi-debug-overlay { width: 100vw !important; max-width: 100vw !important; overflow-x: hidden !important; box-sizing: border-box !important; } .mtapi-debug-topbar, .mtapi-debug-content { width: 100% !important; max-width: 100vw !important; overflow-x: hidden !important; box-sizing: border-box !important; } .mtapi-debug-tabs { overflow-x: auto !important; } #mtapi-debug-jslog, #mtapi-debug-network, .mtapi-debug-pre { max-width: 100% !important; overflow-x: auto !important; } .mtapi-debug-menu { flex-shrink: 0 !important; margin-right: 4px !important; }'; global.document.head.appendChild(st); } } catch(e) {}
+
+try { var st = global.document.createElement('style'); st.textContent = `
+#mtapi-debug-jslog, #mtapi-debug-logcat, #mtapi-debug-network, #mtapi-debug-errors, #mtapi-debug-eval-out, .mtapi-debug-pre {
+    max-width: 100% !important;
+    width: 100% !important;
+    overflow-x: auto !important;
+    white-space: pre-wrap !important;
+    word-break: break-all !important;
+    box-sizing: border-box !important;
+}
+.mtapi-debug-overlay, .mtapi-debug-topbar, .mtapi-debug-content {
+    width: 100vw !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+    box-sizing: border-box !important;
+}
+`; global.document.head.appendChild(st); } catch(e) {}
+try { var st = global.document.createElement('style'); st.textContent = `
+.mtapi-action-bar {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    background: #1e1e1e; border-top: 1px solid #444;
+    display: none; justify-content: space-around; align-items: center;
+    padding: 10px; z-index: 10000005; box-shadow: 0 -2px 10px rgba(0,0,0,0.5);
+    font-family: monospace;
+}
+.mtapi-action-bar button {
+    background: #333; color: #fff; border: 1px solid #555;
+    border-radius: 5px; padding: 8px 12px; font-size: 14px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.mtapi-action-bar button:active { background: #0288d1; }
+.mtapi-action-bar button span { font-size: 10px; color: #aaa; }
+`; global.document.head.appendChild(st); } catch(e) {}
+
+
+  global._showActionBar = function(el) {
+    if (!el) return;
+    var bar = global.document.getElementById('mtapi-action-bar');
+    if (!bar) {
+        bar = global.document.createElement('div');
+        bar.id = 'mtapi-action-bar';
+        bar.className = 'mtapi-action-bar';
+        
+        bar.innerHTML = `
+            <button onclick="window._aiSnapCurrent && window._aiSnapCurrent(); window._hideActionBar();">
+                ✨ <span>AI Snap</span>
+            </button>
+            <button onclick="window._captureElement && window._captureElement(); window._hideActionBar();">
+                📋 <span>Copy HTML</span>
+            </button>
+            <button onclick="window._domShowFloating && window._domShowFloating(); window._hideActionBar();">
+                🌳 <span>DOM</span>
+            </button>
+            <button onclick="window._hideActionBar()" style="color:#f88; border-color:#733;">
+                ✕ <span>Выход</span>
+            </button>
+        `;
+        global.document.body.appendChild(bar);
+    }
+    bar.style.display = 'flex';
+  };
+
+  global._hideActionBar = function() {
+    var bar = global.document.getElementById('mtapi-action-bar');
+    if (bar) bar.style.display = 'none';
+    // Снимаем выделение с элемента, если нужно
+    if (global._domInspectActive) global._domInspectActive = false;
+  };
 
 global.MtapiDebug = {
     attach: function(o){
